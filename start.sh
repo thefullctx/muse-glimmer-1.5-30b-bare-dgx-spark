@@ -132,6 +132,9 @@ fi
 if [[ "$BARE_NVFP4_KV" == "1" ]]; then
   ARGS+=(--nvfp4-kv)
 fi
+if [[ -n "${BARE_ADAPTER:-}" ]]; then
+  ARGS+=(--adapter "$BARE_ADAPTER")
+fi
 if [[ -n "${BARE_MAX_MEM_GB:-}" ]]; then
   ARGS+=(--max-mem-gb "$BARE_MAX_MEM_GB")
 fi
