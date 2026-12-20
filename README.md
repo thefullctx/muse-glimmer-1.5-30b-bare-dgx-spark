@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.9.4 + B=16 DFlash-2)
+# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.9.5 + B=16 DFlash-2)
 
-Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (`B=16` DFlash-2 speculative decoding) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.4](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
+Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (`B=16` DFlash-2 speculative decoding) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.5](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
 
 <p align="center">
   <img src="benchmarks/bare-muse-glimmer-1.5-benchmark.png" alt="BARE v0.9.3 Muse Glimmer 1.5 30B NVFP4 baseline benchmark card on DGX Spark GB10" width="82%">
@@ -16,7 +16,7 @@ Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-
   <sub><code>v0.9.3</code> A/B/C baseline card; <code>v0.9.4</code> <code>FAST</code> prefill/decode improvements are tabulated below.</sub>
 </p>
 
-> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.9.4`):**
+> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.9.5`):**
 > - **Cold Prefill (`FAST`, 1,024-row wide TMA/NVFP4 + Flash):** **2,839 tok/s** (`0.721 s`, **`+8.8%`** vs `v0.9.3`) @ 2K · **2,611 tok/s** (`3.137 s`, **`+8.0%`**) @ 8K · **2,165 tok/s** (`15.134 s`, **`+5.6%`**) @ 32K.
 > - **Decode (`256 tok`, chat, `B=16` DFlash-2 tree + 128K shortlist, `FAST`):** **70.4 tok/s** (Copy/edit + lookup) · **57.9 tok/s** (Rust code) · **52.5 tok/s** (Prose) · **46.4 tok/s** (Sampled `T=1.0`, Rust) · **43.5 tok/s** (Sampled `T=1.0`, Prose) vs. **13.3 tok/s** plain `M=1`.
 > - **Power (`FAST`, `nvidia-smi` 100 ms sample, GPU-only):** **46.3–47.0 W** during speculative decode (**1.13–1.50 tok/J**).
@@ -91,6 +91,22 @@ Measured on 2026-12-20 on one NVIDIA DGX Spark (driver `580.178.04`, CUDA `13.0.
 - **`FAST` (opt-in, default in this recipe):** Same weight and activation precision (no extra quantization, no `--use_fast_math`); only reorders sums in `muse_w4a16_mma`, `muse_nvfp4_mlp_mma`, and `muse_flash_prefill` (reported via `X-Bare-Execution`). Deterministic run-to-run with `plain == DFlash-2` parity. Across 6×128-token teacher-forced prose/Rust probes, mean `|Δlogit|` was `0.39–0.48` (KL `0.010–0.029`, comparable to BARE `EXACT` vs. PyTorch `0.435` MAE), and all 8 reference pins produced the same hashes as `EXACT`.
 - **`--nvfp4-kv` (off by default):** Stores the 13 global NoPE layers in NVFP4 instead of BF16, saving `299.0 MiB` at 32K tokens, but is not lossless vs. BF16 KV reference pins and decoded ~10% slower in the 32K probe (`121.8` vs. `135.2 tok/s`).
 
+### Server Sampling Defaults (`v0.9.5`)
+
+`bare serve` supports native `--default-temperature`, `--default-top-p`, `--default-top-k`, `--default-presence-penalty`, and `--default-repetition-penalty` flags (with `BARE_DEFAULT_*` env fallbacks). Defaults fill only omitted request fields — explicit client values always win, including `temperature: 0`, `top_k: 0` / `-1`, `presence_penalty: 0`, and `repetition_penalty: 1`. `/v1/messages` caps a default temperature above `1.0` at `1.0`, and `GET /v1/models` exposes configured defaults under `default_sampling`.
+
+Measured on GB10 (`DFlash-2`, `FAST` mode) vs. the common `0.7 / 0.95 / 20 / presence 0.5 / repetition 1.05` agent preset:
+
+| Workload | Baseline (`0.7 / 0.95 / 20 / 0.5 / 1.05`) | Recommended (`0.2 / 0.8 / 8 / 0.0 / 1.0`) | Gain |
+| :--- | ---: | ---: | ---: |
+| Code (decode tok/s) | 57.6 | 69.9 | **+21.3%** |
+| Prose (decode tok/s) | 38.7 | 43.9 | **+13.4%** |
+| Stage 2 `high` reasoning mean (decode tok/s) | 52.4 | 58.6 | **+11.8%** *(`100.5%` of greedy)* |
+| `DFlash-2` acceptance | 28.1% | 32.1% | **+4.0 pts** |
+
+- In the paired `T=0.2` Stage 1 ablation, `presence_penalty` and `repetition_penalty` taxed `DFlash-2` throughput by up to `9.1 tok/s` and acceptance by up to `6.2` points, so penalties default off here.
+- If long sessions ever start looping, use the balanced fallback `--default-temperature 0.6 --default-top-p 0.8 --default-top-k 10 --default-presence-penalty 0.3 --default-repetition-penalty 1.03`.
+
 ---
 
 ## Quickstart
@@ -98,16 +114,21 @@ Measured on 2026-12-20 on one NVIDIA DGX Spark (driver `580.178.04`, CUDA `13.0.
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.9.4 (SHA-256 verified)
+# 1. Install BARE v0.9.5 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
-# 2. Serve Muse Glimmer 1.5 with B=16 DFlash-2, FAST mode, and L1/.bssd prefix cache
+# 2. Serve Muse Glimmer 1.5 with B=16 DFlash-2, FAST mode, sampling defaults, and L1/.bssd prefix cache
 bare serve meta-models/Muse-Glimmer-1.5-30B-NVFP4 \
   --drafter dflash2 \
   --mode fast \
   --prefix-slots 2 \
   --max-seq-len 65536 \
+  --default-temperature 0.2 \
+  --default-top-p 0.8 \
+  --default-top-k 8 \
+  --default-presence-penalty 0.0 \
+  --default-repetition-penalty 1.0 \
   --ssd-cache-dir ~/.cache/bare/muse-ssd \
   --ssd-cache-gb 32 \
   --host 127.0.0.1 \
@@ -207,6 +228,11 @@ print(resp.choices[0].message.content)
 | `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (required for safe LAN binding) |
 | `BARE_CORS_ORIGIN` | empty | Optional allowed browser origin |
 | `BARE_MODE` | `fast` | `fast` (reordered same-precision MMA/Flash) or `exact` (bit-identical to `98ca674`) |
+| `BARE_DEFAULT_TEMPERATURE` | `0.2` | Native server default `temperature` (`0.0..=2.0`; blank leaves unset; explicit request wins) |
+| `BARE_DEFAULT_TOP_P` | `0.8` | Native server default `top_p` (`0.0..=1.0`; blank leaves unset) |
+| `BARE_DEFAULT_TOP_K` | `8` | Native server default `top_k` (`>=0`, or `0`/`-1` disabled; blank leaves unset) |
+| `BARE_DEFAULT_PRESENCE_PENALTY` | `0.0` | Native server default `presence_penalty` (`-2.0..=2.0`; blank leaves unset) |
+| `BARE_DEFAULT_REPETITION_PENALTY` | `1.0` | Native server default `repetition_penalty` (`(0.0, 4.0]`; blank leaves unset) |
 | `BARE_SPEC` | `1` | `1` enables `B=16` DFlash-2 speculative decoding (`0` disables) |
 | `BARE_DRAFT_STEPS` | `auto` | Adaptive on-device tree (`auto`) or fixed linear chain `1..=15` |
 | `BARE_SHORTLIST_LEN` | `131072` | Lossless merge-order draft-head shortlist (`BARE_NO_SHORTLIST=1` disables) |
