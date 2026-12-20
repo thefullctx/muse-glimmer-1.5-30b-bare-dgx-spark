@@ -6,26 +6,52 @@
   </picture>
 </p>
 
-# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.9.3 + B=16 DFlash-2)
+# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.9.4 + B=16 DFlash-2)
 
-Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (`B=16` DFlash-2 speculative decoding) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.3](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
+Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (`B=16` DFlash-2 speculative decoding) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.4](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
 
 <p align="center">
-  <img src="benchmarks/bare-muse-glimmer-1.5-benchmark.png" alt="BARE v0.9.3 Muse Glimmer 1.5 30B NVFP4 benchmark on DGX Spark GB10" width="82%">
+  <img src="benchmarks/bare-muse-glimmer-1.5-benchmark.png" alt="BARE v0.9.3 Muse Glimmer 1.5 30B NVFP4 baseline benchmark card on DGX Spark GB10" width="82%">
+  <br>
+  <sub><code>v0.9.3</code> A/B/C baseline card; <code>v0.9.4</code> <code>FAST</code> prefill/decode improvements are tabulated below.</sub>
 </p>
 
-> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`):**
-> - **Cold Prefill (`FAST`, wide TMA/NVFP4 + Flash):** **2,536.1 tok/s** (`0.81 s`, `13.7×`) @ 2K · **2,348.0 tok/s** (`3.49 s`, `15.0×`) @ 8K · **2,010.6 tok/s** (`16.30 s`, `17.7×`) @ 32K vs. the `98ca674` baseline.
-> - **Decode (`256 tok`, chat, `B=16` DFlash-2 tree + 128K shortlist, `FAST` / `EXACT`):** **69.2 / 58.2 tok/s** (Copy/edit + lookup) · **56.7 / 56.6 tok/s** (Rust code) · **51.5 / 48.2 tok/s** (Prose) · **46.0 / 43.8 tok/s** (Sampled `T=1.0`, Rust, exact target distribution) · **41.9 / 37.6 tok/s** (Sampled `T=1.0`, Prose) vs. **13.5 / 13.2 tok/s** plain `M=1`.
-> - **Power (`FAST` snapshot NVML, GPU-only):** **50.8–51.3 W** during speculative decode (**1.02–1.35 tok/J** snapshot) vs. **83.5–85.0 W** in `EXACT`.
-> - **Prefix Cache L1/L2 (`.bssd` `O_DIRECT`):** 2.2K-token turn TTFT drops from **980.2 ms** cold (`FAST`) to **143.3 ms** L1 hit / **174.3 ms** cold-process first-request `.bssd` restore.
-> - **Full ATEM Serving + Lazy Vision:** Native OpenAI `/v1/chat/completions` + Anthropic `/v1/messages`, tool calling (`78.4 tok/s`), masked-vocab `json_schema` (`69.7 tok/s`), and lazy `sm_121a` MXFP8+NVFP4 ViT-G/14 vision (`0 B` overhead for text-only sessions).
+> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.9.4`):**
+> - **Cold Prefill (`FAST`, 1,024-row wide TMA/NVFP4 + Flash):** **2,839 tok/s** (`0.721 s`, **`+8.8%`** vs `v0.9.3`) @ 2K · **2,611 tok/s** (`3.137 s`, **`+8.0%`**) @ 8K · **2,165 tok/s** (`15.134 s`, **`+5.6%`**) @ 32K.
+> - **Decode (`256 tok`, chat, `B=16` DFlash-2 tree + 128K shortlist, `FAST`):** **70.4 tok/s** (Copy/edit + lookup) · **57.9 tok/s** (Rust code) · **52.5 tok/s** (Prose) · **46.4 tok/s** (Sampled `T=1.0`, Rust) · **43.5 tok/s** (Sampled `T=1.0`, Prose) vs. **13.3 tok/s** plain `M=1`.
+> - **Power (`FAST`, `nvidia-smi` 100 ms sample, GPU-only):** **46.3–47.0 W** during speculative decode (**1.13–1.50 tok/J**).
+> - **`EXACT` Improvements (`#48`, `#50`, `@InB4DevOps`):** Sustained `EXACT` visible prose decode **`+3.94%`** (`25.97 → 26.99 tok/s`), and `128`-token default `EXACT` prefill chunks cut worst-case cancellation latency from `2,244 → 306 ms` (`~7×` faster).
+> - **Optional Startup Projection Adapter (`#49`, `@InB4DevOps`):** `--adapter <path>` loads one local projection-edit `.safetensors` file at startup (fused into post-norm, isolated automatically by `.bssd` cache identity).
+> - **Prefix Cache L1/L2 (`.bssd` `O_DIRECT`) & Full ATEM Serving:** 2.2K-token turn TTFT drops from **980.2 ms** cold (`FAST`) to **143.3 ms** L1 hit / **174.3 ms** cold-process `.bssd` restore; ATEM tool calling (`78.4 tok/s`), masked-vocab `json_schema` (`69.7 tok/s`), and lazy `sm_121a` ViT-G/14 vision (`0 B` text-only overhead).
 >
 > Companion Spark recipes: [qwen4-35b-a3b-bare-dgx-spark](https://github.com/thefullctx/qwen4-35b-a3b-bare-dgx-spark) · [inkling-2-mini-bare-dgx-spark](https://github.com/thefullctx/inkling-2-mini-bare-dgx-spark) · Engine repo: [bare-engine](https://github.com/thefullctx/bare-engine)
 
 ---
 
-## GB10 Benchmarks (`v0.9.3` / `98316b3` vs. `98ca674`)
+## GB10 Benchmarks
+
+### `v0.9.4` `FAST` optimization (`17123dc` vs. `f017472`, interleaved `A/B/B/A`, 1 pair at 32K)
+
+`FAST` prefill uses 1,024-row tiles (retaining 512-row `EXACT` dispatch), `mul.rn.bf16x2` packed weight scaling, 4-wide `pack_nvfp4`, a fused assistant `gate+up` launch, and a bounded short-stripe prefetch fix. Power below is sampled via `nvidia-smi` at 100 ms intervals (GPU core power only).
+
+| `FAST` cold prefill | `f017472` | `v0.9.4` | Gain | TTFT |
+| :--- | ---: | ---: | ---: | ---: |
+| 2K (`2,048` tok) | 2,610 tok/s | 2,839 tok/s | +8.8% | 0.785 → 0.721 s |
+| 8K (`8,192` tok) | 2,418 tok/s | 2,611 tok/s | +8.0% | 3.387 → 3.137 s |
+| 32K (`32,768` tok) | 2,051 tok/s | 2,165 tok/s | +5.6% | 15.978 → 15.134 s |
+
+| `FAST` decode (`256` tokens) | `f017472` | `v0.9.4` | Gain | Power (W) / tok/J |
+| :--- | ---: | ---: | ---: | ---: |
+| Copy / edit (`DFlash-2` + lookup) | 70.02 tok/s | 70.36 tok/s | +0.48% | 46.82 W / 1.503 |
+| Code (Rust, `B=16` tree) | 57.58 tok/s | 57.89 tok/s | +0.54% | 46.95 W / 1.233 |
+| Prose (`B=16` tree) | 52.14 tok/s | 52.47 tok/s | +0.63% | 46.31 W / 1.133 |
+| Sampled `T=1.0`, Rust (`seed=42`) | 46.25 tok/s | 46.41 tok/s | +0.36% | 47.43 W / 0.979 |
+| Sampled `T=1.0`, Prose (`seed=42`) | 43.31 tok/s | 43.54 tok/s | +0.53% | 47.58 W / 0.915 |
+| Plain `M=1` (no drafter, 14.9 GB/step) | 13.27 tok/s | 13.31 tok/s | +0.30% | 42.74 W / 0.312 |
+
+All 12 full teacher-forced logit hashes (`EXACT` and `FAST`) matched `f017472` bit-for-bit; `EXACT` prefill showed no regression (`534.96` / `480.87` / `380.23 tok/s` at 2K / 8K / 32K). In addition, PR #50 (`@InB4DevOps`) raised sustained `EXACT` visible prose decode from `25.97 → 26.99 tok/s` (`+3.94%`, `3,626` token IDs identical).
+
+### `v0.9.3` full A/B/C baseline (`98316b3` vs. `98ca674`)
 
 Measured on 2026-12-20 on one NVIDIA DGX Spark (driver `580.178.04`, CUDA `13.0.88`, `sm_121a`), interleaved `A B C C B A` (2 pairs for 2K/8K prefill and all decode suites; 1 pair for 32K prefill). Power values are single-sample NVML snapshots from local `bare bench` (GPU core power only). Full raw JSON and harness live in [`bare-engine/benchmarks/reference/muse-glimmer-1.5-30b-nvfp4.json`](https://github.com/thefullctx/bare-engine/blob/master/benchmarks/reference/muse-glimmer-1.5-30b-nvfp4.json).
 
@@ -72,7 +98,7 @@ Measured on 2026-12-20 on one NVIDIA DGX Spark (driver `580.178.04`, CUDA `13.0.
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.9.3 (SHA-256 verified)
+# 1. Install BARE v0.9.4 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -119,7 +145,7 @@ bare service --unit muse-glimmer-1.5-30b-bare.service status
 bare service --unit muse-glimmer-1.5-30b-bare.service logs -f
 ```
 
-> **Note:** Muse Glimmer uses `--drafter dflash2`, `--mode exact|fast`, and `--batch-lanes 1`. It rejects `--fp8-dense`, `--exact-prefill`, `--lora`, and `--batch-lanes > 1`. Keep `--host 127.0.0.1` unless you also set `BARE_API_KEY` for LAN access.
+> **Note:** Muse Glimmer uses `--drafter dflash2`, `--mode exact|fast`, optional `--adapter <path>`, and `--batch-lanes 1`. It rejects `--fp8-dense`, `--exact-prefill`, `--lora`, and `--batch-lanes > 1`. Keep `--host 127.0.0.1` unless you also set `BARE_API_KEY` for LAN access.
 
 ---
 
@@ -176,6 +202,7 @@ print(resp.choices[0].message.content)
 | `BARE_MODEL` | `meta-models/Muse-Glimmer-1.5-30B-NVFP4` | Hugging Face repo ID or local checkpoint directory |
 | `BARE_DRAFTER_REPO` | `meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant` | Assistant repo used when downloading a missing DFlash-2 drafter |
 | `BARE_DRAFTER` | empty | Optional explicit path override for the DFlash-2 assistant directory |
+| `BARE_ADAPTER` | empty | Optional startup projection-edit `.safetensors` path (fused into post-norm, isolated by `.bssd` cache identity; incompatible with `--lora*`) |
 | `BARE_HOST` / `BARE_PORT` | `127.0.0.1` / `8080` | Bind address and TCP port |
 | `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (required for safe LAN binding) |
 | `BARE_CORS_ORIGIN` | empty | Optional allowed browser origin |
