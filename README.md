@@ -6,29 +6,48 @@
   </picture>
 </p>
 
-# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.9.5 + B=16 DFlash-2)
+# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.10.0 + Wide-Tree DFlash-2)
 
-Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (`B=16` DFlash-2 speculative decoding) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.5](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
+Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (DFlash-2 speculative decoding, one-pass wide-tree verification) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.10.0](https://github.com/thefullctx/bare-engine)** (a single 24.13 MB stripped Rust + CUDA binary; `7.61 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
 
 <p align="center">
-  <img src="benchmarks/bare-muse-glimmer-1.5-benchmark.png" alt="BARE v0.9.3 Muse Glimmer 1.5 30B NVFP4 baseline benchmark card on DGX Spark GB10" width="82%">
+  <img src="benchmarks/bare-v0.10.0-muse-glimmer-benchmark.png" alt="BARE v0.10.0 Muse Glimmer 1.5 30B NVFP4 peak benchmark on DGX Spark GB10: 272.0 tok/s copy/edit decode, 91.2 tok/s agentic Rust debug, 71.3 tok/s prose, 2,839 tok/s 2K cold prefill" width="82%">
   <br>
-  <sub><code>v0.9.3</code> A/B/C baseline card; <code>v0.9.4</code> <code>FAST</code> prefill/decode improvements are tabulated below.</sub>
+  <sub>Peak measured <code>FAST</code> throughput on BARE <code>v0.10.0</code> (co-drafter off). The Rust figure uses <code>--nvfp4-kv</code> (<code>M=32</code>); the other decode figures use this recipe's default BF16 KV (<code>M=64</code>). Full tables and raw data: <a href="https://github.com/thefullctx/bare-engine/blob/master/benchmarks/v0.10.0-muse-glimmer/README.md">bare-engine/benchmarks/v0.10.0-muse-glimmer</a>.</sub>
 </p>
 
-> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.9.5`):**
-> - **Cold Prefill (`FAST`, 1,024-row wide TMA/NVFP4 + Flash):** **2,839 tok/s** (`0.721 s`, **`+8.8%`** vs `v0.9.3`) @ 2K · **2,611 tok/s** (`3.137 s`, **`+8.0%`**) @ 8K · **2,165 tok/s** (`15.134 s`, **`+5.6%`**) @ 32K.
-> - **Decode (`256 tok`, chat, `B=16` DFlash-2 tree + 128K shortlist, `FAST`):** **70.4 tok/s** (Copy/edit + lookup) · **57.9 tok/s** (Rust code) · **52.5 tok/s** (Prose) · **46.4 tok/s** (Sampled `T=1.0`, Rust) · **43.5 tok/s** (Sampled `T=1.0`, Prose) vs. **13.3 tok/s** plain `M=1`.
-> - **Power (`FAST`, `nvidia-smi` 100 ms sample, GPU-only):** **46.3–47.0 W** during speculative decode (**1.13–1.50 tok/J**).
-> - **`EXACT` Improvements (`#48`, `#50`, `@InB4DevOps`):** Sustained `EXACT` visible prose decode **`+3.94%`** (`25.97 → 26.99 tok/s`), and `128`-token default `EXACT` prefill chunks cut worst-case cancellation latency from `2,244 → 306 ms` (`~7×` faster).
+> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.10.0`):**
+> - **One-Pass Wide-Tree Verification (`FAST`):** DFlash-2 trees are verified in a single pass of up to **`M=64`** rows with BF16 KV, or **`M=32`** with `--nvfp4-kv`. Width-invariant `flash_tree` Tensor Core attention cuts attention latency by **`-68%`** @ 2K · **`-76%`** @ 8K · **`-81%`** @ 32K (BF16 KV, `M=16`, vs `v0.9.5`).
+> - **Peak Decode (`FAST`, co-drafter off):** **272.0 tok/s** (Copy/edit) · **184.1 tok/s** (JSON schema, sampled) · **91.2 tok/s** (Agentic Rust debug, `--nvfp4-kv`, sampled) · **71.3 tok/s** (Frozen `Prose`, **`+6.6%`** vs paired `v0.9.5`) vs. **13.4–13.5 tok/s** plain `M=1`.
+> - **Cold Prefill (`FAST`, unchanged since `v0.9.4`):** **2,839 tok/s** (`0.721 s`) @ 2K · **2,611 tok/s** (`3.137 s`) @ 8K · **2,165 tok/s** (`15.134 s`) @ 32K.
+> - **`EXACT` with `--nvfp4-kv` (`v0.10.0`):** Bit-exact 6-row KV-sharing `gqa_tree` decodes **`+6.2%`** faster @ 8K and **`+7.5%`** @ 32K; reference hashes are unchanged.
+> - **Fresh-Thread `.bssd` Restore Fix (`v0.10.0`):** Cold NVMe prefix restores now bind the CUDA context on new SSD worker threads, verified on the first request of a fresh process (`0 / 808,192` differing logit bytes).
+> - **Power (`FAST`, `v0.9.4`, `B=16`, `nvidia-smi` 100 ms sample, GPU-only):** **46.3–47.0 W** during speculative decode (**1.13–1.50 tok/J**).
+> - **Earlier `EXACT` Improvements (`#48`, `#50`, `@InB4DevOps`):** Sustained `EXACT` visible prose decode **`+3.94%`** (`25.97 → 26.99 tok/s`), and `128`-token default `EXACT` prefill chunks cut worst-case cancellation latency from `2,244 → 306 ms` (`~7×` faster).
 > - **Optional Startup Projection Adapter (`#49`, `@InB4DevOps`):** `--adapter <path>` loads one local projection-edit `.safetensors` file at startup (fused into post-norm, isolated automatically by `.bssd` cache identity).
-> - **Prefix Cache L1/L2 (`.bssd` `O_DIRECT`) & Full ATEM Serving:** 2.2K-token turn TTFT drops from **980.2 ms** cold (`FAST`) to **143.3 ms** L1 hit / **174.3 ms** cold-process `.bssd` restore; ATEM tool calling (`78.4 tok/s`), masked-vocab `json_schema` (`69.7 tok/s`), and lazy `sm_121a` ViT-G/14 vision (`0 B` text-only overhead).
+> - **Prefix Cache L1/L2 (`.bssd` `O_DIRECT`) & Full ATEM Serving (measured on `v0.9.3`):** 2.2K-token turn TTFT drops from **980.2 ms** cold (`FAST`) to **143.3 ms** L1 hit / **174.3 ms** cold-process `.bssd` restore; ATEM tool calling (`78.4 tok/s`), masked-vocab `json_schema` (`69.7 tok/s`), and lazy `sm_121a` ViT-G/14 vision (`0 B` text-only overhead).
 >
 > Companion Spark recipes: [qwen4-35b-a3b-bare-dgx-spark](https://github.com/thefullctx/qwen4-35b-a3b-bare-dgx-spark) · [inkling-2-mini-bare-dgx-spark](https://github.com/thefullctx/inkling-2-mini-bare-dgx-spark) · Engine repo: [bare-engine](https://github.com/thefullctx/bare-engine)
 
 ---
 
 ## GB10 Benchmarks
+
+### `v0.9.5` → `v0.10.0` `FAST` decode (apples-to-apples)
+
+Frozen `scripts/bench_muse.py` prompts, chat template, greedy, BF16 KV, co-drafter off, interleaved `A B B A` (2 runs per arm), measured 2026-12-22 on one GB10:
+
+| Workload | `v0.9.5` (`B=16`) | `v0.10.0` (`M=64`) | Change | Accept (`v0.9.5` / `v0.10.0`) |
+| :--- | ---: | ---: | ---: | ---: |
+| Prose (128 tok) | 66.91 tok/s | 71.34 tok/s | **+6.63%** | 35.3% / 9.6% |
+| Rust code (128 tok) | 53.53 tok/s | 61.65 tok/s | **+15.16%** | 25.9% / 8.4% |
+| Math reasoning (256 tok) | 79.71 tok/s | 70.35 tok/s | -11.75% | 41.9% / 9.9% |
+| Code copy/edit (256 tok) | 60.87 tok/s | 69.89 tok/s | **+14.81%** | 30.6% / 9.7% |
+| **Pooled** | 65.52 tok/s | 68.74 tok/s | **+4.91%** | — |
+
+- **Acceptance:** the percentage divides by `M − 1` proposals per round (`15` at `B=16`, `63` at `M=64`), so the two columns are not directly comparable. For Prose, `9.6%` at `M=64` is ~6.05 accepted tokens per round vs. ~5.30 at `B=16`.
+- **Math reasoning ran slower:** `flash_tree` sums in a different order, so `FAST` text can differ between releases, and this prompt followed a divergent trajectory. Within `v0.10.0`, `plain == DFlash-2` held on all 4 prompts.
+- **Wide-tree gain over `M=16` (geomean across workloads):** `+13.3–15.6%` with BF16 KV at `M=64`, and `+9.8–10.6%` with `--nvfp4-kv` at `M=32`.
 
 ### `v0.9.4` `FAST` optimization (`17123dc` vs. `f017472`, interleaved `A/B/B/A`, 1 pair at 32K)
 
@@ -88,8 +107,8 @@ Measured on 2026-12-20 on one NVIDIA DGX Spark (driver `580.178.04`, CUDA `13.0.
 ### `EXACT` vs. `FAST`
 
 - **`EXACT` (engine default):** Keeps the reference FP32 accumulation order. Greedy output hashes match `98ca674` bit-for-bit (`3e6fceddff6aade1` @ 32, `b564c84f2ab56665` @ 512), with `plain == DFlash-2` on every case.
-- **`FAST` (opt-in, default in this recipe):** Same weight and activation precision (no extra quantization, no `--use_fast_math`); only reorders sums in `muse_w4a16_mma`, `muse_nvfp4_mlp_mma`, and `muse_flash_prefill` (reported via `X-Bare-Execution`). Deterministic run-to-run with `plain == DFlash-2` parity. Across 6×128-token teacher-forced prose/Rust probes, mean `|Δlogit|` was `0.39–0.48` (KL `0.010–0.029`, comparable to BARE `EXACT` vs. PyTorch `0.435` MAE), and all 8 reference pins produced the same hashes as `EXACT`.
-- **`--nvfp4-kv` (off by default):** Stores the 13 global NoPE layers in NVFP4 instead of BF16, saving `299.0 MiB` at 32K tokens, but is not lossless vs. BF16 KV reference pins and decoded ~10% slower in the 32K probe (`121.8` vs. `135.2 tok/s`).
+- **`FAST` (opt-in, default in this recipe):** Same weight and activation precision (no extra quantization, no `--use_fast_math`); only reorders sums in `muse_w4a16_mma`, `muse_nvfp4_mlp_mma`, `muse_flash_prefill`, and (since `v0.10.0`) `flash_tree` attention (reported via `X-Bare-Execution`). Deterministic run-to-run with `plain == DFlash-2` parity. On `v0.9.3`, across 6×128-token teacher-forced prose/Rust probes, mean `|Δlogit|` was `0.39–0.48` (KL `0.010–0.029`, comparable to BARE `EXACT` vs. PyTorch `0.435` MAE), and all 8 reference pins produced the same hashes as `EXACT`.
+- **`--nvfp4-kv` (off by default):** Stores the 13 global NoPE layers in NVFP4 instead of BF16, saving `299.0 MiB` at 32K tokens, but is not lossless vs. BF16 KV reference pins and decoded ~10% slower in the `v0.9.3` 32K probe (`121.8` vs. `135.2 tok/s`).
 
 ### Server Sampling Defaults (`v0.9.5`)
 
@@ -114,11 +133,11 @@ Measured on GB10 (`DFlash-2`, `FAST` mode) vs. the common `0.7 / 0.95 / 20 / pre
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.9.5 (SHA-256 verified)
+# 1. Install BARE v0.10.0 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
-# 2. Serve Muse Glimmer 1.5 with B=16 DFlash-2, FAST mode, sampling defaults, and L1/.bssd prefix cache
+# 2. Serve Muse Glimmer 1.5 with wide-tree DFlash-2 (auto M=64), FAST mode, sampling defaults, and L1/.bssd prefix cache
 bare serve meta-models/Muse-Glimmer-1.5-30B-NVFP4 \
   --drafter dflash2 \
   --mode fast \
@@ -136,6 +155,11 @@ bare serve meta-models/Muse-Glimmer-1.5-30B-NVFP4 \
 ```
 
 Set `HF_TOKEN` if the Hub requires authentication. `--drafter dflash2` auto-discovers an assistant checkpoint from `BARE_MUSE_GLIMMER_ASSISTANT` / `MUSE_GLIMMER_ASSISTANT`, a sibling `<target>-assistant` directory, or the local Hugging Face cache (without network requests).
+
+Optional `v0.10.0` flags (`FAST` + DFlash-2; the defaults above need none of them):
+
+- **`--verify-width <16|32|48|64>`** (or `BARE_MUSE_VERIFY_WIDTH`): overrides the automatic verification width (`64` with BF16 KV, `32` with `--nvfp4-kv`). It affects speed only; `EXACT` stays at `16`.
+- **Grace-CPU co-drafter (off by default):** drafts from your local files and earlier turns. Turn it on with `--codrafter`, `--workspace-index <path[,path]>` (repeatable, or `BARE_WORKSPACE_INDEX`) to index source files, or `--codrafter-calib` to add the session calibrator. `--no-codrafter` keeps it off even when `BARE_WORKSPACE_INDEX` is set. It is opt-in because it can slow some workloads (greedy JSON dipped 9–10% at `M=64`).
 
 ### Option B: Turnkey scripts (`start.sh` / `status.sh` / `stop.sh` / `logs.sh`)
 
@@ -233,7 +257,9 @@ print(resp.choices[0].message.content)
 | `BARE_DEFAULT_TOP_K` | `8` | Native server default `top_k` (`>=0`, or `0`/`-1` disabled; blank leaves unset) |
 | `BARE_DEFAULT_PRESENCE_PENALTY` | `0.0` | Native server default `presence_penalty` (`-2.0..=2.0`; blank leaves unset) |
 | `BARE_DEFAULT_REPETITION_PENALTY` | `1.0` | Native server default `repetition_penalty` (`(0.0, 4.0]`; blank leaves unset) |
-| `BARE_SPEC` | `1` | `1` enables `B=16` DFlash-2 speculative decoding (`0` disables) |
+| `BARE_SPEC` | `1` | `1` enables DFlash-2 speculative decoding (`0` disables) |
+| `BARE_MUSE_VERIFY_WIDTH` | empty (`auto`) | `FAST` verification width: `16`, `32`, `48`, or `64` (`auto` = `64` BF16 KV / `32` NVFP4 KV; `EXACT` stays at `16`) |
+| `BARE_WORKSPACE_INDEX` | empty (off) | Comma-separated paths to index; setting it turns on the opt-in CPU co-drafter (needs `BARE_MODE=fast` and `BARE_SPEC=1`) |
 | `BARE_DRAFT_STEPS` | `auto` | Adaptive on-device tree (`auto`) or fixed linear chain `1..=15` |
 | `BARE_SHORTLIST_LEN` | `131072` | Lossless merge-order draft-head shortlist (`BARE_NO_SHORTLIST=1` disables) |
 | `BARE_NVFP4_KV` | `0` | `1` enables opt-in NVFP4 global KV (`-299 MiB` at 32K, not lossless) |
