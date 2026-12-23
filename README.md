@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.10.0 + Wide-Tree DFlash-2)
+# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.11.0 + Multi-Lane DFlash-2)
 
-Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (DFlash-2 speculative decoding, one-pass wide-tree verification) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.10.0](https://github.com/thefullctx/bare-engine)** (a single 24.13 MB stripped Rust + CUDA binary; `7.61 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
+Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (DFlash-2 speculative decoding, one-pass wide-tree verification) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.11.0](https://github.com/thefullctx/bare-engine)** (a single 25.01 MB stripped Rust + CUDA binary; `7.81 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
 
 <p align="center">
   <img src="benchmarks/bare-v0.10.0-muse-glimmer-benchmark.png" alt="BARE v0.10.0 Muse Glimmer 1.5 30B NVFP4 peak benchmark on DGX Spark GB10: 272.0 tok/s copy/edit decode, 91.2 tok/s agentic Rust debug, 71.3 tok/s prose, 2,839 tok/s 2K cold prefill" width="82%">
@@ -16,8 +16,11 @@ Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-
   <sub>Peak measured <code>FAST</code> throughput on BARE <code>v0.10.0</code> (co-drafter off). The Rust figure uses <code>--nvfp4-kv</code> (<code>M=32</code>); the other decode figures use this recipe's default BF16 KV (<code>M=64</code>). Full tables and raw data: <a href="https://github.com/thefullctx/bare-engine/blob/master/benchmarks/v0.10.0-muse-glimmer/README.md">bare-engine/benchmarks/v0.10.0-muse-glimmer</a>.</sub>
 </p>
 
-> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.10.0`):**
-> - **One-Pass Wide-Tree Verification (`FAST`):** DFlash-2 trees are verified in a single pass of up to **`M=64`** rows with BF16 KV, or **`M=32`** with `--nvfp4-kv`. Width-invariant `flash_tree` Tensor Core attention cuts attention latency by **`-68%`** @ 2K · **`-76%`** @ 8K · **`-81%`** @ 32K (BF16 KV, `M=16`, vs `v0.9.5`).
+> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.11.0`):**
+> - **Weight-Shared Multi-Lane Serving (`v0.11.0`, `--batch-lanes 1..=8`):** Concurrent requests share one weight pass across active lanes with isolated KV/assistant rings (`MemoryGuard`-budgeted, `0` drift vs 1 lane): **`133.8 tok/s`** aggregate @ 4 lanes BF16 `FAST` greedy (`+156.6%` vs `52.1 tok/s` 1 lane, `+~0.5 GiB`/lane @ 16K) · **`128.8 tok/s`** NVFP4 `FAST` · **`51.3 tok/s`** `EXACT`.
+> - **`flash_prefill4` + `cp.async` Causal Prefill (`v0.11.0`, `FAST`, `@InB4DevOps`):** **`2,200 tok/s`** @ 32K BF16 (`+6.9%` vs `2,058`) and **`2,129 tok/s`** @ 32K NVFP4 (`+3.4%`), bit-identical across all 8,192 scored held-out logit vectors.
+> - **Striped Target MLP + Full 202K Draft Head (`v0.10.2`):** Lossless load-time 6-bit `ue4m3` scale packing (`@InB4DevOps`) and full 202,048-row draft head by default raise frozen `Prose` to **`76.9 tok/s`**, copy/edit to **`99.4 tok/s`**, and plain `M=1` to **`15.1 tok/s`** (`0` token drift).
+> - **One-Pass Wide-Tree Verification (`FAST`, `v0.10.0`):** DFlash-2 trees are verified in a single pass of up to **`M=64`** rows with BF16 KV, or **`M=32`** with `--nvfp4-kv`. Width-invariant `flash_tree` Tensor Core attention cuts attention latency by **`-68%`** @ 2K · **`-76%`** @ 8K · **`-81%`** @ 32K (BF16 KV, `M=16`, vs `v0.9.5`).
 > - **Peak Decode (`FAST`, co-drafter off):** **272.0 tok/s** (Copy/edit) · **184.1 tok/s** (JSON schema, sampled) · **91.2 tok/s** (Agentic Rust debug, `--nvfp4-kv`, sampled) · **71.3 tok/s** (Frozen `Prose`, **`+6.6%`** vs paired `v0.9.5`) vs. **13.4–13.5 tok/s** plain `M=1`.
 > - **Cold Prefill (`FAST`, unchanged since `v0.9.4`):** **2,839 tok/s** (`0.721 s`) @ 2K · **2,611 tok/s** (`3.137 s`) @ 8K · **2,165 tok/s** (`15.134 s`) @ 32K.
 > - **`EXACT` with `--nvfp4-kv` (`v0.10.0`):** Bit-exact 6-row KV-sharing `gqa_tree` decodes **`+6.2%`** faster @ 8K and **`+7.5%`** @ 32K; reference hashes are unchanged.
@@ -133,7 +136,7 @@ Measured on GB10 (`DFlash-2`, `FAST` mode) vs. the common `0.7 / 0.95 / 20 / pre
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.10.0 (SHA-256 verified)
+# 1. Install BARE v0.11.0 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -156,8 +159,9 @@ bare serve meta-models/Muse-Glimmer-1.5-30B-NVFP4 \
 
 Set `HF_TOKEN` if the Hub requires authentication. `--drafter dflash2` auto-discovers an assistant checkpoint from `BARE_MUSE_GLIMMER_ASSISTANT` / `MUSE_GLIMMER_ASSISTANT`, a sibling `<target>-assistant` directory, or the local Hugging Face cache (without network requests).
 
-Optional `v0.10.0` flags (`FAST` + DFlash-2; the defaults above need none of them):
+Optional `v0.10.0+` / `v0.11.0` flags (`FAST` + DFlash-2; the defaults above need none of them):
 
+- **`--batch-lanes <1..=8>`** (`v0.11.0`): serves concurrent requests with shared weight passes and isolated per-lane KV/assistant rings (`+~0.5 GiB`/lane BF16 or `+~0.35 GiB`/lane NVFP4 at 16K ctx; `0` token drift vs 1 lane).
 - **`--verify-width <16|32|48|64>`** (or `BARE_MUSE_VERIFY_WIDTH`): overrides the automatic verification width (`64` with BF16 KV, `32` with `--nvfp4-kv`). It affects speed only; `EXACT` stays at `16`.
 - **Grace-CPU co-drafter (off by default):** drafts from your local files and earlier turns. Turn it on with `--codrafter`, `--workspace-index <path[,path]>` (repeatable, or `BARE_WORKSPACE_INDEX`) to index source files, or `--codrafter-calib` to add the session calibrator. `--no-codrafter` keeps it off even when `BARE_WORKSPACE_INDEX` is set. It is opt-in because it can slow some workloads (greedy JSON dipped 9–10% at `M=64`).
 
@@ -190,7 +194,7 @@ bare service --unit muse-glimmer-1.5-30b-bare.service status
 bare service --unit muse-glimmer-1.5-30b-bare.service logs -f
 ```
 
-> **Note:** Muse Glimmer uses `--drafter dflash2`, `--mode exact|fast`, optional `--adapter <path>`, and `--batch-lanes 1`. It rejects `--fp8-dense`, `--exact-prefill`, `--lora`, and `--batch-lanes > 1`. Keep `--host 127.0.0.1` unless you also set `BARE_API_KEY` for LAN access.
+> **Note:** Muse Glimmer uses `--drafter dflash2`, `--mode exact|fast`, optional `--adapter <path>`, and `--batch-lanes 1..=8`. It rejects `--fp8-dense`, `--exact-prefill`, `--lora`, and `--batch-lanes > 8`. Keep `--host 127.0.0.1` unless you also set `BARE_API_KEY` for LAN access.
 
 ---
 
@@ -261,7 +265,8 @@ print(resp.choices[0].message.content)
 | `BARE_MUSE_VERIFY_WIDTH` | empty (`auto`) | `FAST` verification width: `16`, `32`, `48`, or `64` (`auto` = `64` BF16 KV / `32` NVFP4 KV; `EXACT` stays at `16`) |
 | `BARE_WORKSPACE_INDEX` | empty (off) | Comma-separated paths to index; setting it turns on the opt-in CPU co-drafter (needs `BARE_MODE=fast` and `BARE_SPEC=1`) |
 | `BARE_DRAFT_STEPS` | `auto` | Adaptive on-device tree (`auto`) or fixed linear chain `1..=15` |
-| `BARE_SHORTLIST_LEN` | `131072` | Lossless merge-order draft-head shortlist (`BARE_NO_SHORTLIST=1` disables) |
+| `BARE_SHORTLIST_LEN` | empty (full 202K head) | Optional lossless merge-order draft-head shortlist (`BARE v0.10.2+` defaults to the full 202K head; set e.g. `131072` to opt in) |
+| `BARE_BATCH_LANES` | `1` | Concurrent serving lanes (`BARE v0.11.0+`, `1..=8`; `+~0.5 GiB`/lane BF16 at 16K ctx) |
 | `BARE_NVFP4_KV` | `0` | `1` enables opt-in NVFP4 global KV (`-299 MiB` at 32K, not lossless) |
 | `BARE_MAX_SEQ_LEN` | `65536` | Context capacity (checkpoint declares `1,048,576`, untested end to end) |
 | `BARE_PREFIX_SLOTS` | `2` | Resident L1 LRU prefix slots (minimum `1`) |
