@@ -26,8 +26,10 @@ BARE_SPEC="${BARE_SPEC:-1}"
 BARE_DRAFT_STEPS="${BARE_DRAFT_STEPS:-auto}"
 BARE_SHORTLIST_LEN="${BARE_SHORTLIST_LEN:-}"
 BARE_NO_SHORTLIST="${BARE_NO_SHORTLIST:-0}"
-BARE_BATCH_LANES="${BARE_BATCH_LANES:-1}"
+BARE_BATCH_LANES="${BARE_BATCH_LANES:-2}"
 BARE_NVFP4_KV="${BARE_NVFP4_KV:-0}"
+BARE_VMM_SHRINK="${BARE_VMM_SHRINK:-0}"
+BARE_DISABLE_VMM="${BARE_DISABLE_VMM:-0}"
 BARE_MAX_SEQ_LEN="${BARE_MAX_SEQ_LEN:-65536}"
 BARE_PREFIX_SLOTS="${BARE_PREFIX_SLOTS:-2}"
 BARE_SSD_CACHE_DIR="${BARE_SSD_CACHE_DIR:-$HOME/.cache/bare/muse-ssd}"
@@ -48,6 +50,17 @@ if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo "BARE is already running (PID $(cat "$PID_FILE")). Use ./status.sh or ./stop.sh."
   exit 0
 fi
+
+is_truthy() {
+  local v="${1:-}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  v="${v,,}"
+  case "$v" in
+    1|true|yes|on) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 is_assistant_dir() {
   local dir="$1"
@@ -135,11 +148,17 @@ if [[ "$BARE_SPEC" == "1" ]]; then
   fi
 fi
 
-if [[ "$BARE_BATCH_LANES" != "1" ]]; then
+if [[ -n "$BARE_BATCH_LANES" ]]; then
   ARGS+=(--batch-lanes "$BARE_BATCH_LANES")
 fi
 if [[ "$BARE_NVFP4_KV" == "1" ]]; then
   ARGS+=(--nvfp4-kv)
+fi
+if is_truthy "$BARE_DISABLE_VMM"; then
+  ARGS+=(--no-vmm-kv)
+fi
+if is_truthy "$BARE_VMM_SHRINK"; then
+  ARGS+=(--vmm-shrink)
 fi
 if [[ -n "${BARE_ADAPTER:-}" ]]; then
   ARGS+=(--adapter "$BARE_ADAPTER")
