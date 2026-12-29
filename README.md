@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.11.1 + Multi-Lane DFlash-2)
+# Muse Glimmer 1.5 30B NVFP4 on a Single NVIDIA DGX Spark (BARE v0.13.0 + Multi-Lane DFlash-2)
 
-Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (DFlash-2 speculative decoding, one-pass wide-tree verification) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.11.1](https://github.com/thefullctx/bare-engine)** (a single 25.63 MB stripped Rust + CUDA binary; `7.99 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
+Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-NVFP4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)** (30B dense, 52 layers: 39 local 2K sliding-window + 13 global NoPE layers, ModelOpt `W4A16_NVFP4` attention + `NVFP4` MLP, 202,048 vocab, lazy native `sm_121a` ViT-G/14 vision encoder) with **[meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant)** (DFlash-2 speculative decoding, one-pass wide-tree verification) on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.13.0](https://github.com/thefullctx/bare-engine)** (a single 27.19 MB stripped Rust + CUDA binary; `8.74 MB` tarball). Built on [`@InB4DevOps`](https://github.com/InB4DevOps)'s initial port (`bare-engine#47`).
 
 <p align="center">
   <img src="benchmarks/bare-v0.10.0-muse-glimmer-benchmark.png" alt="BARE v0.10.0 Muse Glimmer 1.5 30B NVFP4 peak benchmark on DGX Spark GB10: 272.0 tok/s copy/edit decode, 91.2 tok/s agentic Rust debug, 71.3 tok/s prose, 2,839 tok/s 2K cold prefill" width="82%">
@@ -16,7 +16,9 @@ Zero-Python, zero-Docker recipe for serving **[meta-models/Muse-Glimmer-1.5-30B-
   <sub>Peak measured <code>FAST</code> throughput on BARE <code>v0.10.0</code> (co-drafter off). The Rust figure uses <code>--nvfp4-kv</code> (<code>M=32</code>); the other decode figures use this recipe's default BF16 KV (<code>M=64</code>). Full tables and raw data: <a href="https://github.com/thefullctx/bare-engine/blob/master/benchmarks/v0.10.0-muse-glimmer/README.md">bare-engine/benchmarks/v0.10.0-muse-glimmer</a>.</sub>
 </p>
 
-> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.11.1`):**
+> **Highlights on 1× NVIDIA DGX Spark (GB10, 128 GB Unified Memory, `sm_121a`, `v0.13.0`):**
+> - **`v0.13.0` — CUDA VMM Demand-Paged BF16 Global KV Slabs:** On by default with 2 MiB physical granules and fixed virtual addresses (preserving CUDA Graphs and bit-identical 128-token `EXACT` parity: `15.56` vs `15.53 tok/s`). `--nvfp4-kv` split-scale planes commit upfront through `MemoryGuard`. Side-by-side GB10 (`:8080` Qwen4 262K + `:8082` Muse 2-lane 65K) drops idle KV RAM from `6.78 GiB → 0.00 GiB` (**`+6.91 GiB`** free unified RAM immediately; Muse 2-lane alone `1.627 GiB → 0.000 GiB` idle, `52 MiB` after 1 turn; **`+6.38 GiB`** free after 1 turn on both, `98.4%` less KV RAM). Opt-in `--vmm-shrink` / `BARE_VMM_SHRINK=1` releases BF16 granules on reset (`--nvfp4-kv` stays mapped); `bare_vmm_*` Prometheus metrics on `/metrics` and `VMM KV` section in `bare inspect`. See [docs/VMM_KV_SLABS.md](https://github.com/thefullctx/bare-engine/blob/master/docs/VMM_KV_SLABS.md).
+> - **`v0.12.0` — `.bssd` v2 Incremental Checkpoints & Fused Multi-Lane Default:** 64-token incremental pages, CRC-32C `pins.log`, exclusive `state.lock`, tiered guarantees (`bitwise_continuation`, `kv_restore`, `context_only`), post-turn prompt-boundary spills so reasoning-stripped clients keep SSD hits across restarts, `/v1/bare/checkpoints*` HTTP routes, `bare chat` `/save`/`/load`/`/checkpoints`/`/verify`/`/unpin`, `bare cache checkpoints|verify|unpin|gc|prune-legacy`, fused prefill+decode with **2 default batch lanes** (concurrent 7.1K prompt TTFT `6.14 → 4.22 s` FAST BF16), `bare xray`, OpenAI `/v1/responses`, and `bare monitor` model switching. See [docs/CHECKPOINTS.md](https://github.com/thefullctx/bare-engine/blob/master/docs/CHECKPOINTS.md).
 > - **Lossless Load-Time Striping, Fused Top-16 & `EXACT` Prefill (`v0.11.1`, PRs #76–#79, #81):** Target BF16 projection striping (`qkvg`, `o_proj`, `lm_head`: **`+3.93%`** `FAST`+DFlash-2 decode, **`+4.53%`** BF16 / **`+5.77%`** NVFP4 4-lane `FAST`), DFlash-2 assistant NVFP4 striping (**`+1.02%`** `FAST`, **`+0.48%`** `EXACT`), fused BF16 draft logits into exact Top-16 (**`~0.33 → 0.041 ms`**, `+0.32%` end-to-end), pipelined `EXACT` wide MLP/projection prefill with 512-token default chunk (**`+31.58%`** @ 2K, `442.14 → 581.77 tok/s`; `BARE_MUSE_PREFILL_CHUNK=128` restores previous interval), and streaming `--dump-dflash-features` `BAREDF2` v1 capture (**`924 tok/s`** @ 1×1024). Zero extra VRAM, zero token drift.
 > - **Weight-Shared Multi-Lane Serving (`v0.11.0`, `--batch-lanes 1..=8`):** Concurrent requests share one weight pass across active lanes with isolated KV/assistant rings (`MemoryGuard`-budgeted, `0` drift vs 1 lane): **`133.8 tok/s`** aggregate @ 4 lanes BF16 `FAST` greedy (`+156.6%` vs `52.1 tok/s` 1 lane, `+~0.5 GiB`/lane @ 16K) · **`128.8 tok/s`** NVFP4 `FAST` · **`51.3 tok/s`** `EXACT`.
 > - **`flash_prefill4` + `cp.async` Causal Prefill (`v0.11.0`, `FAST`, `@InB4DevOps`):** **`2,200 tok/s`** @ 32K BF16 (`+6.9%` vs `2,058`) and **`2,129 tok/s`** @ 32K NVFP4 (`+3.4%`), bit-identical across all 8,192 scored held-out logit vectors.
@@ -137,7 +139,7 @@ Measured on GB10 (`DFlash-2`, `FAST` mode) vs. the common `0.7 / 0.95 / 20 / pre
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.11.0 (SHA-256 verified)
+# 1. Install BARE v0.13.0 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -162,7 +164,7 @@ Set `HF_TOKEN` if the Hub requires authentication. `--drafter dflash2` auto-disc
 
 Optional `v0.10.0+` / `v0.11.0` flags (`FAST` + DFlash-2; the defaults above need none of them):
 
-- **`--batch-lanes <1..=8>`** (`v0.11.0`): serves concurrent requests with shared weight passes and isolated per-lane KV/assistant rings (`+~0.5 GiB`/lane BF16 or `+~0.35 GiB`/lane NVFP4 at 16K ctx; `0` token drift vs 1 lane).
+- **`--batch-lanes <1..=8>`** (`v0.11.0`; `v0.12.0+` defaults to `2` fused prefill+decode lanes, pass `--batch-lanes 1` for lowest single-stream memory): serves concurrent requests with shared weight passes and isolated per-lane KV/assistant rings (`+~0.5 GiB`/lane BF16 or `+~0.35 GiB`/lane NVFP4 at 16K ctx; `0` token drift vs 1 lane).
 - **`--verify-width <16|32|48|64>`** (or `BARE_MUSE_VERIFY_WIDTH`): overrides the automatic verification width (`64` with BF16 KV, `32` with `--nvfp4-kv`). It affects speed only; `EXACT` stays at `16`.
 - **Grace-CPU co-drafter (off by default):** drafts from your local files and earlier turns. Turn it on with `--codrafter`, `--workspace-index <path[,path]>` (repeatable, or `BARE_WORKSPACE_INDEX`) to index source files, or `--codrafter-calib` to add the session calibrator. `--no-codrafter` keeps it off even when `BARE_WORKSPACE_INDEX` is set. It is opt-in because it can slow some workloads (greedy JSON dipped 9–10% at `M=64`).
 
@@ -254,7 +256,7 @@ print(resp.choices[0].message.content)
 | `BARE_DRAFTER` | empty | Optional explicit path override for the DFlash-2 assistant directory |
 | `BARE_ADAPTER` | empty | Optional startup projection-edit `.safetensors` path (fused into post-norm, isolated by `.bssd` cache identity; incompatible with `--lora*`) |
 | `BARE_HOST` / `BARE_PORT` | `127.0.0.1` / `8080` | Bind address and TCP port |
-| `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (required for safe LAN binding) |
+| `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (required for safe LAN binding; `status.sh` now sends it for `/metrics` and displays live `bare_vmm_*` gauges) |
 | `BARE_CORS_ORIGIN` | empty | Optional allowed browser origin |
 | `BARE_MODE` | `fast` | `fast` (reordered same-precision MMA/Flash) or `exact` (bit-identical to `98ca674`) |
 | `BARE_DEFAULT_TEMPERATURE` | `0.2` | Native server default `temperature` (`0.0..=2.0`; blank leaves unset; explicit request wins) |
@@ -267,12 +269,14 @@ print(resp.choices[0].message.content)
 | `BARE_WORKSPACE_INDEX` | empty (off) | Comma-separated paths to index; setting it turns on the opt-in CPU co-drafter (needs `BARE_MODE=fast` and `BARE_SPEC=1`) |
 | `BARE_DRAFT_STEPS` | `auto` | Adaptive on-device tree (`auto`) or fixed linear chain `1..=15` |
 | `BARE_SHORTLIST_LEN` | empty (full 202K head) | Optional lossless merge-order draft-head shortlist (`BARE v0.10.2+` defaults to the full 202K head; set e.g. `131072` to opt in) |
-| `BARE_BATCH_LANES` | `1` | Concurrent serving lanes (`BARE v0.11.0+`, `1..=8`; `+~0.5 GiB`/lane BF16 at 16K ctx) |
+| `BARE_BATCH_LANES` | `2` | Concurrent serving lanes (`BARE v0.12.0+` default `2` fused prefill+decode lanes, `1..=8`; set `1` for lowest single-stream memory; `+~0.5 GiB`/lane BF16 at 16K ctx) |
 | `BARE_NVFP4_KV` | `0` | `1` enables opt-in NVFP4 global KV (`-299 MiB` at 32K, not lossless) |
+| `BARE_VMM_SHRINK` | `0` | `1` enables opt-in `--vmm-shrink` for BF16 global KV (releases BF16 granules on reset; `--nvfp4-kv` stays mapped) |
+| `BARE_DISABLE_VMM` | `0` | `1` is a kill-switch passing `--no-vmm-kv` to force eager `cuMemAlloc` |
 | `BARE_MAX_SEQ_LEN` | `65536` | Context capacity (checkpoint declares `1,048,576`, untested end to end) |
 | `BARE_PREFIX_SLOTS` | `2` | Resident L1 LRU prefix slots (minimum `1`) |
 | `BARE_MAX_MEM_GB` | empty | Optional unified memory cap in GiB (e.g. `64` to coexist with other services) |
-| `BARE_SSD_CACHE_DIR` | `~/.cache/bare/muse-ssd` | Directory for zero-copy `O_DIRECT` `.bssd` NVMe prefix cache files |
+| `BARE_SSD_CACHE_DIR` | `~/.cache/bare/muse-ssd` | Directory for zero-copy `O_DIRECT` `.bssd` NVMe prefix cache files (`.bssd` v2 incremental checkpoints + prompt-boundary spills; dedicated dir per `bare serve` instance) |
 | `BARE_SSD_CACHE_GB` | `32` | Disk budget in GiB for `.bssd` prefix cache files |
 | `HF_TOKEN` | empty | Optional Hugging Face token for gated/private downloads |
 
